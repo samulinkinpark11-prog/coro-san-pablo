@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.23';
+const VERSION = 'v4.24';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -212,7 +212,7 @@ async function loadAll(){
     Object.assign(D, {members, sessions, att, profiles, bote});
     D.contacts = {}; try{ const { data } = await sb.from('member_contacts').select('*'); (data||[]).forEach(r => D.contacts[r.member_id] = r.email); }catch(e){}
     D.pushN = {}; try{ const { data } = await sb.rpc('push_counts'); (data||[]).forEach(r => D.pushN[r.user_id] = Number(r.n)); }catch(e){}
-    await Promise.all([loadAlarms(), loadRsvp(), loadAnn()]);
+    await Promise.all([loadAlarms(), loadRsvp(), loadAnn(), loadInstr()]);
     D.lastBackup = bk && bk[0] ? bk[0].created_at : null;
   } else {
     const [members, sessions, att, bote] = await Promise.all([
@@ -222,13 +222,47 @@ async function loadAll(){
       q(isSup() ? sb.from('bote').select('*').order('created_at',{ascending:false}) : sb.from('bote').select('amount_cents'))
     ]);
     Object.assign(D, {members, sessions, att, bote, profiles:[]});
-    await Promise.all([loadAlarms(), loadRsvp(), loadAnn()]);
+    await Promise.all([loadAlarms(), loadRsvp(), loadAnn(), loadInstr()]);
   }
   offline = false; updateNetBanner(); saveCache();
 }
 async function loadAnn(){
   D.ann = [];
   try{ const { data } = await sb.from('announcements').select('*').order('created_at',{ascending:false}).limit(30); if(data) D.ann = data; }catch(e){}
+}
+async function loadInstr(){
+  try{ const { data, error } = await sb.from('session_instruments').select('*').order('created_at'); if(!error && data) D.instr = data; }catch(e){}
+  D.instr = D.instr || [];
+}
+const instrOpen = new Set();
+document.addEventListener('toggle', e => { const d = e.target; if(d.matches && d.matches('details.instr')) d.open ? instrOpen.add(d.dataset.sid) : instrOpen.delete(d.dataset.sid); }, true);
+const instrOf = sid => (D.instr||[]).filter(x => x.session_id === sid);
+const INSTRUMENTOS = ['Guitarra','Pandereta','Zambomba','Carrañaca','Castañuelas','Botella de anís','Cajón','Bongós','Flauta','Violín','Acordeón','Triángulo','Maracas','Ukelele'];
+function instrBlock(s){
+  const list = instrOf(s.id).slice().sort((a,b)=>a.member_name.localeCompare(b.member_name,'es'));
+  const canMine = me.member_id && !isSup() && !s.closed;
+  const rows = list.map(x => `<div class="instr-r"><span><b>${esc(x.member_name)}</b> · ${esc(x.instrument)}</span>${!s.closed && (isAdmin() || x.member_id === me.member_id) ? `<button class="ic" data-act="instrDel" data-id="${x.id}" aria-label="Quitar">✕</button>` : ''}</div>`).join('');
+  return `<details class="instr" data-sid="${s.id}"${instrOpen.has(s.id)?' open':''}><summary>🎸 Instrumentos${list.length?` (${list.length})`:''}</summary>
+    ${rows || '<p class="muted" style="margin:8px 0 4px">Nadie ha apuntado instrumento todavía.</p>'}
+    ${canMine || (isAdmin() && !s.closed) ? `<div class="row" style="gap:8px;margin-top:8px">
+      ${canMine ? `<button class="btn sec sm" style="flex:1;margin:0" data-act="instrAdd" data-id="${s.id}">＋ Añadir mi instrumento</button>` : ''}
+      ${isAdmin() && !s.closed ? `<button class="btn sec sm" style="flex:1;margin:0" data-act="instrAdd" data-id="${s.id}" data-v="otro">＋ De otra persona</button>` : ''}</div>` : ''}
+  </details>`;
+}
+function instrSheet(sid, otro, ask){
+  const s = D.sessions.find(x=>x.id===sid); if(!s) return;
+  const chips = INSTRUMENTOS.map(i => `<button class="chip" data-act="instrPick" data-v="${esc(i)}">${esc(i)}</button>`).join('');
+  const form = `${otro ? `<label>¿Quién lo lleva?</label><select id="inWho">${D.members.filter(m=>m.active!==false).sort((a,b)=>a.name.localeCompare(b.name,'es')).map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>` : ''}
+    <label>¿Qué instrumento?</label><input id="inName" maxlength="60" placeholder="Escribe o elige uno" autocomplete="off">
+    <div class="chips">${chips}</div>
+    <button class="btn oro" data-act="instrSave" data-id="${sid}" data-v="${otro?'otro':''}">Guardar</button>`;
+  sheet(ask
+    ? `<h2>¡Apuntado! 🎉</h2><p class="muted" style="margin-top:-6px">${fmtDate(s.date)} a las ${esc(s.start_time)}</p>
+       <h3 style="margin:14px 0 8px">¿Llevas algún instrumento de música?</h3>
+       <div class="seg" style="margin-bottom:10px"><button data-act="instrAsk" data-v="no">No</button><button data-act="instrAsk" data-v="si">Sí</button></div>
+       <div id="inForm" hidden>${form}</div>`
+    : `<h2>${otro ? 'Añadir instrumento' : 'Añadir mi instrumento'}</h2><p class="muted" style="margin-top:-6px">${fmtDate(s.date)} a las ${esc(s.start_time)}</p>${form}
+       <button class="btn sec" data-act="closeSheet">Cancelar</button>`);
 }
 async function loadRsvp(){
   D.rsvp = []; D.rsvpCount = {};
@@ -258,7 +292,7 @@ let channel = null;
 function subscribe(){
   if(channel) return;
   channel = sb.channel('coro-cambios');
-  ['attendance','sessions','members','profiles','session_rsvp','announcements'].forEach(t => channel.on('postgres_changes', {event:'*', schema:'public', table:t}, scheduleReload));
+  ['attendance','sessions','members','profiles','session_rsvp','announcements','session_instruments'].forEach(t => channel.on('postgres_changes', {event:'*', schema:'public', table:t}, scheduleReload));
   channel.subscribe();
 }
 
@@ -565,6 +599,7 @@ function renderCal(){
       <div class="sitio" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;line-height:1.35">${ICONS.pin}<span>${s.place?esc(s.place):'<span class="muted">Sitio sin indicar</span>'}</span></div>
       ${s.closed && mine ? `<p class="muted" style="margin:10px 0 0">Tu parte: <b style="color:var(--oro)">${eur(mine.amount_cents)}</b></p>` : ''}
       ${future && !isSup() ? rsvpBlock(s) : ''}
+      ${future || instrOf(s.id).length ? instrBlock(s) : ''}
       ${future ? `<button class="btn ${on?'sec':''}" data-act="toggleAlarm" data-id="${s.id}">${ICONS.bell} ${on?'Te avisaremos por la mañana · quitar':'Recordármelo por la mañana'}</button>` : ''}
       <div class="row" style="margin-top:10px;gap:8px">
         ${s.place?`<a class="btn sec sm" style="flex:1" href="${mapUrl(s.place)}" target="_blank" rel="noopener">Cómo llegar</a>`:''}
@@ -1262,16 +1297,46 @@ const A = {
     const sid = el.dataset.id, v = el.dataset.v, prev = myRsvp(sid);
     const c = D.rsvpCount[sid] = D.rsvpCount[sid] || {yes:0,no:0};
     try{
+      const mineI = me.member_id ? instrOf(sid).filter(x => x.member_id === me.member_id) : [];
+      const quitarInstr = async () => { if(!mineI.length) return; await q(sb.from('session_instruments').delete().in('id', mineI.map(x=>x.id))); D.instr = D.instr.filter(x => !mineI.includes(x)); };
       if(prev && prev.status===v){
         await q(sb.from('session_rsvp').delete().eq('session_id',sid).eq('user_id',authUser.id));
         D.rsvp = D.rsvp.filter(r=>r!==prev); c[v]--;
+        if(v==='yes') await quitarInstr();
+        render();
       } else {
         await q(sb.from('session_rsvp').upsert({session_id:sid, user_id:authUser.id, status:v, updated_at:new Date().toISOString()}));
         if(prev){ c[prev.status]--; prev.status=v; } else D.rsvp.push({session_id:sid, user_id:authUser.id, status:v});
-        c[v]++; toast(v==='yes' ? '¡Apuntado! Gracias' : 'Anotado que no puedes');
+        c[v]++;
+        if(v==='no'){ await quitarInstr(); toast('Anotado que no puedes'); }
+        render();
+        if(v==='yes'){ if(me.member_id && !mineI.length) instrSheet(sid, false, true); else toast('¡Apuntado! Gracias'); }
       }
-      render();
     }catch(e){}
+  },
+  instrAsk(el){
+    if(el.dataset.v === 'no'){ sheet(''); toast('¡Apuntado! Gracias'); return; }
+    el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));
+    const f = document.getElementById('inForm'); f.hidden = false; document.getElementById('inName').focus();
+  },
+  instrAdd(el){ instrSheet(el.dataset.id, el.dataset.v === 'otro', false); },
+  instrPick(el){ const i = document.getElementById('inName'); i.value = el.dataset.v; document.querySelectorAll('.chips .chip').forEach(b => b.classList.toggle('on', b === el)); },
+  async instrSave(el){
+    const sid = el.dataset.id, otro = el.dataset.v === 'otro', inst0 = val('inName').trim().replace(/\s+/g,' '), inst = inst0.charAt(0).toUpperCase() + inst0.slice(1);
+    if(!inst) return toast('Escribe o elige el instrumento');
+    const mid = otro ? val('inWho') : me.member_id; const m = member(mid);
+    const mname = m ? m.name : (me.full_name || '?');
+    if(instrOf(sid).some(x => x.member_id === mid && x.instrument.toLowerCase() === inst.toLowerCase())) return toast('Ya estaba apuntado');
+    busy(el,true);
+    try{
+      const d = await q(sb.from('session_instruments').insert({session_id:sid, member_id:mid, member_name:mname, instrument:inst}).select().single());
+      D.instr.push(d); instrOpen.add(sid); sheet(''); render(); toast(`🎸 ${inst} apuntado`);
+    }catch(e){ busy(el,false); }
+  },
+  async instrDel(el){
+    const x = (D.instr||[]).find(i => i.id === el.dataset.id); if(!x) return;
+    if(!confirm(`¿Quitar ${x.instrument} de ${x.member_name}?`)) return;
+    try{ await q(sb.from('session_instruments').delete().eq('id', x.id)); D.instr = D.instr.filter(i => i !== x); render(); toast('Instrumento quitado'); }catch(e){}
   },
   calMove(el){ const [y,m] = calMonth.split('-').map(Number); const d = new Date(y, m-1+Number(el.dataset.v), 1); calMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
   calEdit(el){ sessionSheet(D.sessions.find(x=>x.id===el.dataset.id)); },

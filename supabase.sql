@@ -155,6 +155,18 @@ create table if not exists public.cron_state (
 );
 alter table public.cron_state enable row level security;   -- sin políticas: solo la función de avisos la usa
 
+-- v4.24: instrumentos que lleva cada uno a cada quedada
+create table if not exists public.session_instruments (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.sessions(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  member_name text not null,
+  instrument text not null check (length(trim(instrument)) between 1 and 60),
+  created_by uuid default auth.uid(),
+  created_at timestamptz default now()
+);
+create index if not exists session_instruments_session on public.session_instruments(session_id);
+
 -- ---------- FUNCIONES AUXILIARES ----------
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -293,13 +305,14 @@ alter table public.backups    enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.session_alarms enable row level security;
 alter table public.session_rsvp enable row level security;
+alter table public.session_instruments enable row level security;
 alter table public.announcements enable row level security;
 alter table public.member_contacts enable row level security;
 alter table public.session_checkin enable row level security;
 
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public'
-           and tablename in ('members','profiles','sessions','attendance','settings','bote','backups','push_subscriptions','session_alarms','session_rsvp','announcements','member_contacts','session_checkin') loop
+           and tablename in ('members','profiles','sessions','attendance','settings','bote','backups','push_subscriptions','session_alarms','session_rsvp','announcements','member_contacts','session_checkin','session_instruments') loop
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
   end loop;
 end $$;
@@ -343,6 +356,11 @@ create policy ann_admin on public.announcements for all using (public.is_admin()
 create policy ann_read  on public.announcements for select using (public.is_approved() and (audience = 'all' or public.is_admin()));
 create policy rsvp_own on public.session_rsvp for all using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_approved());
 create policy rsvp_admin on public.session_rsvp for select using (public.is_admin());
+-- Instrumentos: los ve todo el coro; cada uno pone o quita los suyos; los súper usuarios, los de cualquiera
+create policy instr_read on public.session_instruments for select using (public.is_approved());
+create policy instr_own_ins on public.session_instruments for insert with check (public.is_approved() and member_id = public.my_member());
+create policy instr_own_del on public.session_instruments for delete using (member_id = public.my_member());
+create policy instr_admin on public.session_instruments for all using (public.is_admin()) with check (public.is_admin());
 create policy alarms_own on public.session_alarms for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy push_own on public.push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
@@ -357,6 +375,7 @@ do $$ begin
   begin alter publication supabase_realtime add table public.profiles;   exception when others then null; end;
   begin alter publication supabase_realtime add table public.session_rsvp; exception when others then null; end;
   begin alter publication supabase_realtime add table public.announcements; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.session_instruments; exception when others then null; end;
 end $$;
 
 -- ---------- PERMISOS DE ACCESO A TABLAS Y PERFILES QUE FALTEN ----------
