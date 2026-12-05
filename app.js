@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.27';
+const VERSION = 'v4.28';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -360,6 +360,7 @@ function renderSetup(){
 
 /* ---------- render principal ---------- */
 function render(){
+  try{ applyXmas(); }catch(e){}
   if(!me || me.status !== 'approved') return;
   chrome(true);
   const nav = document.querySelector('nav');
@@ -525,6 +526,40 @@ function seulMsg(){
     ? `Llevas ganado en el Coro <b>${eur(total)}</b>. ¡Ya te queda menos para ir a Seúl! ✈️`
     : `Cada quedada te acerca un poco más a Seúl. ¡Vamos! ✈️`}</div>`;
 }
+/* ----- DECORACIÓN NAVIDEÑA ----- */
+function xmasSeason(){ const d = new Date(), m = d.getMonth()+1, day = d.getDate(); return m === 12 || (m === 1 && day <= 7); }
+function xmasOn(){ let pref = null; try{ pref = localStorage.getItem('coro-xmas'); }catch(e){} return pref === 'on' || (pref !== 'off' && xmasSeason()); }
+function applyXmas(){
+  const on = xmasOn(); document.body.classList.toggle('xmas', on);
+  if(!on) return;
+  const g = document.querySelector('.garland');
+  if(g && !g.children.length){ const n = Math.max(10, Math.round(window.innerWidth / 30)); g.innerHTML = '<i></i>'.repeat(n); }
+  const sky = document.getElementById('sky');
+  if(sky && !sky.children.length){
+    let html = ''; for(let i = 0; i < 34; i++){ const big = i % 6 === 0;
+      html += `<b class="${big?'g':''}" style="left:${(Math.random()*100).toFixed(1)}%;top:${(Math.random()*100).toFixed(1)}%;animation-delay:${(Math.random()*3).toFixed(2)}s;animation-duration:${(2.2+Math.random()*2.5).toFixed(2)}s"></b>`; }
+    sky.innerHTML = html;
+  }
+}
+const REY = (manto) => `<svg viewBox="0 0 60 50" aria-hidden="true">
+  <path d="M10 27 Q8 31 9 35" stroke="#B88F55" stroke-width="1.6" fill="none"/>
+  <rect class="pa" x="14" y="31" width="2.6" height="15" rx="1.2" fill="#B88F55"/><rect class="pb" x="18.5" y="31" width="2.6" height="15" rx="1.2" fill="#A47D47"/>
+  <rect class="pb" x="36" y="31" width="2.6" height="15" rx="1.2" fill="#B88F55"/><rect class="pa" x="40.5" y="31" width="2.6" height="15" rx="1.2" fill="#A47D47"/>
+  <path d="M10 30 Q11 21 19 22 Q23 12 30 20 Q34 15 39 21 Q44 22 45 29 Q44 34 38 34 L16 34 Q10 34 10 30 Z" fill="#C9A36A"/>
+  <path d="M42 27 Q47 22 48 13 Q49 9 53 9.5 Q57 10 56.5 13 L52 14.5 Q51 23 46 31 Z" fill="#C9A36A"/>
+  <circle cx="53.5" cy="11.5" r="0.9" fill="#3a2a14"/>
+  <path d="M22 23 L33 23 L29.5 9.5 L25.5 9.5 Z" fill="${manto}"/>
+  <circle cx="27.5" cy="7.4" r="2.7" fill="#E9C9A0"/>
+  <path d="M24.7 5.2 L25.3 1.6 L26.6 3.6 L27.5 1 L28.4 3.6 L29.7 1.6 L30.3 5.2 Z" fill="#F2C14E"/>
+  <rect x="31.5" y="14" width="4" height="3.4" rx=".8" fill="#F2C14E"/>
+</svg>`;
+function reyesBand(){
+  if(!xmasOn()) return '';
+  return `<div class="reyes xm" aria-hidden="true"><span class="rotulo">✨ Camino de Belén</span>
+    <svg class="estrella" viewBox="0 0 40 40"><path class="cola" d="M20 20 L2 34" stroke="#FFD97A" stroke-width="2" stroke-linecap="round"/><path d="M20 4 L23 17 L36 20 L23 23 L20 36 L17 23 L4 20 L17 17 Z" fill="#F2C14E"/></svg>
+    <div class="caravana">${REY('#C0392B')}${REY('#2E8B57')}${REY('#6C4AB6')}</div></div>`;
+}
+
 function jmjBanner(){
   const start = new Date(2027, 7, 3), end = new Date(2027, 7, 8, 23, 59);
   const now = new Date(); const dias = Math.ceil((start - new Date(now.toDateString()))/86400000);
@@ -607,7 +642,7 @@ function renderCal(){
       </div>
     </div>`; }).join('')
     : `<div class="card"><p class="muted" style="margin:0">No hay quedada este día.</p>${isAdmin() && calSel>=t ? `<button class="btn sec" data-act="calPlan" data-d="${calSel}">Programar una quedada este día</button>` : ''}</div>`;
-  document.getElementById('app').innerHTML = jmjBanner() + seulMsg() + `
+  document.getElementById('app').innerHTML = reyesBand() + jmjBanner() + seulMsg() + `
     <div class="card">
       <div class="row" style="justify-content:space-between">
         <button class="ic" style="flex:0" data-act="calMove" data-v="-1" aria-label="Mes anterior">‹</button>
@@ -1009,6 +1044,9 @@ function renderCuenta(){
       <button class="btn danger" data-act="logout">Cerrar sesión</button>
     </div>
     ${pushCard()}
+    <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:12px"><div><h2 style="margin:0">🎄 Decoración navideña</h2>
+      <p class="hint" style="margin:4px 0 0">Luces, estrellas y los Reyes Magos. Se pone sola del 1 de diciembre al 7 de enero.</p></div>
+      <button class="btn sm ${xmasOn()?'':'sec'}" style="flex:0 0 auto;width:auto;margin:0" data-act="xmasToggle">${xmasOn()?'Activada':'Desactivada'}</button></div></div>
     <p class="muted" style="text-align:center">Coro San Pablo · ${VERSION}</p>`;
 }
 
@@ -1339,6 +1377,7 @@ const A = {
     if(!confirm(`¿Quitar ${x.instrument} de ${x.member_name}?`)) return;
     try{ await q(sb.from('session_instruments').delete().eq('id', x.id)); D.instr = D.instr.filter(i => i !== x); render(); toast('Instrumento quitado'); }catch(e){}
   },
+  xmasToggle(){ const on = !xmasOn(); try{ localStorage.setItem('coro-xmas', on ? 'on' : (xmasSeason() ? 'off' : 'auto')); }catch(e){} if(!on) document.body.classList.remove('xmas'); render(); },
   calMove(el){ const [y,m] = calMonth.split('-').map(Number); const d = new Date(y, m-1+Number(el.dataset.v), 1); calMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
   calEdit(el){ sessionSheet(D.sessions.find(x=>x.id===el.dataset.id)); },
   calPlan(el){ tab='hoy'; focusId=null; render(); const i=document.getElementById('nsDate'); if(i){ i.value = el.dataset.d; document.getElementById('nsPlace')?.focus(); } },
@@ -1729,4 +1768,4 @@ function init(){
   sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth:{ persistSession:true, autoRefreshToken:true } });
   boot();
 }
-if(typeof document!=='undefined' && document.getElementById('app')) init();
+if(typeof document!=='undefined' && document.getElementById('app')){ try{ applyXmas(); }catch(e){} init(); }
