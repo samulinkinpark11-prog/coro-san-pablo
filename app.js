@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.24';
+const VERSION = 'v4.25';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -1420,9 +1420,23 @@ const A = {
   async startPlanned(el){
     if(activeSession()) return toast('Ya hay una quedada en curso');
     const s = D.sessions.find(x=>x.id===el.dataset.id); if(!s) return;
-    s.started = true; focusId = null; render();
-    await write({table:'sessions', kind:'update', patch:{started:true}, match:{id:s.id}});
+    const now = nowHM(), from = el.dataset.from;
+    // Si se empieza más tarde de la hora prevista, los retrasos cuentan desde que se empieza (salvo que se elija lo contrario)
+    if(!from && s.date === today() && now > s.start_time){
+      return sheet(`<h2>Empezar la quedada</h2>
+        <p class="muted" style="margin-top:-6px">Estaba prevista a las <b>${esc(s.start_time)}</b> y empezáis ahora, a las <b>${now}</b>.</p>
+        <p>¿Desde qué hora cuentan los retrasos?</p>
+        <button class="btn oro" data-act="startPlanned" data-id="${s.id}" data-from="now">Desde ahora (${now})</button>
+        <button class="btn sec" data-act="startPlanned" data-id="${s.id}" data-from="plan">Desde la hora prevista (${esc(s.start_time)})</button>
+        <p class="hint">Normalmente es «desde ahora»: así nadie sale como que ha llegado tarde por haber empezado más tarde.</p>
+        <button class="btn sec" data-act="closeSheet">Cancelar</button>`);
+    }
+    const patch = {started:true};
+    if(from === 'now') patch.start_time = s.start_time = now;
+    sheet(''); s.started = true; focusId = null; render();
+    await write({table:'sessions', kind:'update', patch, match:{id:s.id}});
     await fillAttendance(s.id); render();
+    if(from === 'now') toast('Quedada empezada: los retrasos cuentan desde las ' + now);
   },
   editPlanned(el){ sessionSheet(D.sessions.find(x=>x.id===el.dataset.id)); },
   arrive(el){ const s=openSession(); setAtt(s.id, el.dataset.id, {status:'present', arrive:nowHM(), leave:null}); toast('Llegada anotada a las '+nowHM()); },
