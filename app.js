@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.26';
+const VERSION = 'v4.27';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -98,7 +98,7 @@ function heroCard(s, actions){
 const val = id => (document.getElementById(id)||{}).value;
 
 function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('on'),2400); }
-function sheet(html){ if(!html){ stopScan(); stopQr(); } document.getElementById('sheet').innerHTML = html ? `<div class="sheet-bg" data-act="closeSheet"><div class="sheet">${html}</div></div>` : ''; }
+function sheet(html){ if(!html){ stopScan(); stopQr(); } document.getElementById('sheet').innerHTML = html ? `<div class="sheet-bg" data-act="closeSheet"><div class="sheet"><button class="sheet-x" data-act="closeSheet" aria-label="Cerrar">✕</button>${html}</div></div>` : ''; }
 async function q(promise, silent){
   const { data, error } = await promise;
   if(error){ console.error(error); if(!silent) toast('⚠️ ' + traducir(error.message)); throw error; }
@@ -1207,7 +1207,8 @@ function viewSession(id){
     ${s.cash && cashTotal(s.cash) === s.botin_cents ? `<button class="btn oro" data-act="cashPlan" data-id="${id}">💶 Cómo repartir el dinero</button>` : `<button class="btn sec" data-act="cashCount" data-id="${id}">🪙 Contar billetes y monedas para repartir</button>`}
     <button class="btn" data-act="share" data-id="${id}">📤 Compartir (WhatsApp…)</button>
     <button class="btn sec" data-act="reopen" data-id="${id}">Reabrir para corregir</button>
-    <button class="btn danger" data-act="delSession" data-id="${id}">Borrar esta quedada</button>`);
+    <button class="btn danger" data-act="delSession" data-id="${id}">Borrar esta quedada</button>
+    <button class="btn sec" data-act="closeSheet">← Volver</button>`);
 }
 
 /* ---------- acciones ---------- */
