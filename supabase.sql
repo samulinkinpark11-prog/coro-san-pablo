@@ -167,6 +167,32 @@ create table if not exists public.session_instruments (
 );
 create index if not exists session_instruments_session on public.session_instruments(session_id);
 
+-- v4.29: GALERÍA en OneDrive (la función «galeria» guarda aquí la conexión y la lista de archivos)
+create table if not exists public.ms_token (
+  id int primary key default 1,
+  access_token text,
+  refresh_token text,
+  expires_at timestamptz,
+  folder_id text,
+  account text,
+  updated_at timestamptz default now()
+);
+alter table public.ms_token enable row level security;   -- sin políticas: solo la función la lee
+create table if not exists public.gallery (
+  id uuid primary key default gen_random_uuid(),
+  item_id text not null unique,
+  name text,
+  mime text,
+  size bigint,
+  kind text not null default 'photo',
+  session_id uuid references public.sessions(id) on delete set null,
+  uploaded_by uuid,
+  uploader_name text,
+  taken_at timestamptz,
+  created_at timestamptz default now()
+);
+create index if not exists gallery_created on public.gallery(created_at desc);
+
 -- ---------- FUNCIONES AUXILIARES ----------
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -306,13 +332,14 @@ alter table public.push_subscriptions enable row level security;
 alter table public.session_alarms enable row level security;
 alter table public.session_rsvp enable row level security;
 alter table public.session_instruments enable row level security;
+alter table public.gallery enable row level security;
 alter table public.announcements enable row level security;
 alter table public.member_contacts enable row level security;
 alter table public.session_checkin enable row level security;
 
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public'
-           and tablename in ('members','profiles','sessions','attendance','settings','bote','backups','push_subscriptions','session_alarms','session_rsvp','announcements','member_contacts','session_checkin','session_instruments') loop
+           and tablename in ('members','profiles','sessions','attendance','settings','bote','backups','push_subscriptions','session_alarms','session_rsvp','announcements','member_contacts','session_checkin','session_instruments','gallery') loop
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
   end loop;
 end $$;
@@ -361,6 +388,8 @@ create policy instr_read on public.session_instruments for select using (public.
 create policy instr_own_ins on public.session_instruments for insert with check (public.is_approved() and member_id = public.my_member());
 create policy instr_own_del on public.session_instruments for delete using (member_id = public.my_member());
 create policy instr_admin on public.session_instruments for all using (public.is_admin()) with check (public.is_admin());
+-- Galería: la ve todo el coro; subir y borrar se hace a través de la función «galeria»
+create policy gallery_read on public.gallery for select using (public.is_approved());
 create policy alarms_own on public.session_alarms for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy push_own on public.push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
@@ -388,6 +417,7 @@ alter default privileges in schema public grant select, insert, update, delete o
 -- La función de avisos (service_role) también necesita acceso
 grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
+revoke all on public.ms_token from anon, authenticated;   -- la conexión de OneDrive solo la usa la función
 grant all on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;
 alter default privileges in schema public grant all on tables to service_role;

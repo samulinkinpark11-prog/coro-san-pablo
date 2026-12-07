@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.28';
+const VERSION = 'v4.29';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -68,6 +68,7 @@ const ICONS = {
   bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   coro: IC('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
   historial: IC('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'),
+  foto: IC('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'),
   cuenta: IC('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.7a7 7 0 0 1 10 0"/>'),
   yoOld: IC('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>'),
   ajustes: IC('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
@@ -374,14 +375,15 @@ function render(){
     <button data-tab="coro"><span>${ICONS.coro}${pend?`<i class="badge">${pend}</i>`:''}</span>Coro</button>
     <button data-tab="historial"><span>${ICONS.historial}</span>Historial</button>
     ${avBtn}
+    <button data-tab="galeria"><span>${ICONS.foto}</span>Galería</button>
     <button data-tab="yo"><span>${ICONS.coins}</span>Lo mío</button>`
-    : isSup() ? `<button data-tab="cal"><span>${ICONS.cal}</span>Calendario</button>${avBtn}<button data-tab="cuenta"><span>${ICONS.cuenta}</span>Cuenta</button>`
-    : `<button data-tab="cal"><span>${ICONS.cal}</span>Calendario</button>${avBtn}<button data-tab="yo"><span>${ICONS.coins}</span>Mis asistencias</button><button data-tab="cuenta"><span>${ICONS.cuenta}</span>Cuenta</button>`;
+    : isSup() ? `<button data-tab="cal"><span>${ICONS.cal}</span>Calendario</button>${avBtn}<button data-tab="galeria"><span>${ICONS.foto}</span>Galería</button><button data-tab="cuenta"><span>${ICONS.cuenta}</span>Cuenta</button>`
+    : `<button data-tab="cal"><span>${ICONS.cal}</span>Calendario</button>${avBtn}<button data-tab="galeria"><span>${ICONS.foto}</span>Galería</button><button data-tab="yo"><span>${ICONS.coins}</span>Mis asistencias</button><button data-tab="cuenta"><span>${ICONS.cuenta}</span>Cuenta</button>`;
   nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab));
   const os = activeSession();
   if(isAdmin() && os) document.getElementById('sub').textContent = `Quedada en curso · ${fmtDate(os.date)} · ${os.start_time}${os.place?' · '+os.place:''}`;
   if(loading){ document.getElementById('app').innerHTML = '<div class="empty">Cargando…</div>'; return; }
-  const views = {hoy:renderHoy, cal:renderCal, coro:renderCoro, historial:renderHistorial, sup:renderSup, avisos:renderAvisos, yo:renderYo, cuenta:renderCuenta, ajustes:renderAjustes};
+  const views = {hoy:renderHoy, cal:renderCal, coro:renderCoro, historial:renderHistorial, sup:renderSup, avisos:renderAvisos, yo:renderYo, cuenta:renderCuenta, ajustes:renderAjustes, galeria:renderGaleria};
   document.getElementById('userBtn').style.display = isAdmin() ? 'flex' : 'none';
   document.getElementById('userBtn').classList.toggle('on', tab==='cuenta');
   document.getElementById('gear').style.display = isAdmin() ? 'flex' : 'none';
@@ -389,8 +391,8 @@ function render(){
   document.getElementById('supBtn').style.display = canSee() ? 'flex' : 'none';
   document.getElementById('supBtn').classList.toggle('on', tab==='sup');
   if(isAdmin()) (views[tab]||renderHoy)();
-  else if(isSup()) ({cal:renderCal, sup:renderSup, avisos:renderAvisos, cuenta:renderCuenta}[tab]||renderSup)();
-  else ({cal:renderCal, avisos:renderAvisos, yo:renderYo, cuenta:renderCuenta}[tab]||renderYo)();
+  else if(isSup()) ({cal:renderCal, sup:renderSup, avisos:renderAvisos, cuenta:renderCuenta, galeria:renderGaleria}[tab]||renderSup)();
+  else ({cal:renderCal, avisos:renderAvisos, yo:renderYo, cuenta:renderCuenta, galeria:renderGaleria}[tab]||renderYo)();
 }
 
 function statusInfo(s, a){
@@ -476,6 +478,131 @@ function renderHoy(){
       : `<button class="btn oro" data-act="endAsk">Terminar quedada</button><p class="hint" style="text-align:center">El botín se introduce después, cuando esté contado.</p>`}`;
 }
 
+/* ----- GALERÍA (fotos y vídeos en el OneDrive del coro) ----- */
+let galStatus = null, galFilter = 'all', galShow = 60, galBusy = false;
+const galUrls = {};   // item_id → {thumb, large, full, exp}
+async function gal(action, payload){
+  const { data, error } = await sb.functions.invoke('galeria', { body: {action, ...(payload||{})} });
+  if(error){
+    let det = error.message || String(error);
+    try{ const r = error.context; if(r && typeof r.status === 'number'){ const j = await r.clone().json().catch(()=>null); det = (j && j.error) || ('HTTP ' + r.status); } }catch(_){}
+    if(isNetErr(error)) det = 'Sin cobertura';
+    throw new Error(det);
+  }
+  if(data && data.error) throw new Error(data.error);
+  return data;
+}
+async function loadGallery(){
+  try{ const { data, error } = await sb.from('gallery').select('*').order('created_at', {ascending:false}); if(!error && data) D.gallery = data; }catch(e){}
+  D.gallery = D.gallery || [];
+}
+const galUrl = id => { const u = galUrls[id]; return u && u.exp > Date.now() ? u : null; };
+async function galFetchUrls(ids){
+  ids = [...new Set(ids)].filter(id => !galUrl(id)).slice(0, 40); if(!ids.length || !navigator.onLine) return false;
+  try{ const d = await gal('urls', {ids}); Object.entries(d.urls||{}).forEach(([k,v]) => galUrls[k] = {...v, exp: Date.now() + 40*60*1000}); return true; }catch(e){ console.warn('galería', e); return false; }
+}
+const galList = () => (D.gallery||[]).filter(g => galFilter === 'all' ? true : galFilter === 'none' ? !g.session_id : g.session_id === galFilter);
+function renderGaleria(){
+  const app = document.getElementById('app');
+  if(galStatus === null){
+    app.innerHTML = '<div class="empty">Cargando la galería…</div>';
+    Promise.all([gal('status').catch(e => ({error:e.message})), loadGallery()]).then(([st]) => { galStatus = st || {}; if(tab === 'galeria') render(); });
+    return;
+  }
+  const canUp = !isSup() && galStatus.connected;
+  const items = galList(), shown = items.slice(0, galShow);
+  const sesIds = [...new Set((D.gallery||[]).map(g => g.session_id).filter(Boolean))];
+  const ses = sesIds.map(id => D.sessions.find(s => s.id === id)).filter(Boolean).sort((a,b) => b.date.localeCompare(a.date));
+  const need = shown.map(g => g.item_id).filter(id => !galUrl(id));
+  if(need.length && galStatus.connected) galFetchUrls(need).then(ok => { if(ok && tab === 'galeria' && !document.querySelector('.sheet')) render(); });
+  app.innerHTML = `
+    <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:10px">
+      <div><h2 style="margin:0">Galería del coro</h2><p class="muted" style="margin:2px 0 0;font-size:14px">${(D.gallery||[]).length} foto${(D.gallery||[]).length===1?'':'s'} y vídeos · solo la ve el coro</p></div>
+      ${canUp ? `<label class="btn oro sm" style="flex:0 0 auto;width:auto;margin:0">＋ Subir<input type="file" accept="image/*,video/*" multiple data-up="gal" hidden></label>` : ''}</div>
+      ${!galStatus.connected ? `<p class="hint" style="margin-top:10px">${galStatus.error ? '⚠️ ' + esc(galStatus.error) : (isAdmin() ? 'Falta conectar el OneDrive del coro: ve a <b>Ajustes → Galería</b> y pulsa «Conectar OneDrive».' : 'La galería todavía no está activada. Pronto podréis subir fotos y vídeos.')}</p>` : ''}
+      ${ses.length || (D.gallery||[]).some(g=>!g.session_id) ? `<select id="galF" style="margin-top:10px"><option value="all">Todas</option>${ses.map(s => `<option value="${s.id}" ${galFilter===s.id?'selected':''}>${fmtDate(s.date)}${s.place?' · '+esc(s.place):''}</option>`).join('')}<option value="none" ${galFilter==='none'?'selected':''}>Sin quedada</option></select>` : ''}
+    </div>
+    ${shown.length ? `<div class="gal">${shown.map(g => { const u = galUrl(g.item_id);
+        return `<button class="gal-t" data-act="galOpen" data-id="${g.id}">${u && u.thumb ? `<img src="${esc(u.thumb)}" alt="" loading="lazy">` : `<span class="gal-ph">${g.kind==='video'?'🎬':'📷'}</span>`}${g.kind==='video'?'<i class="gal-v">▶</i>':''}</button>`; }).join('')}</div>
+      ${items.length > galShow ? `<button class="btn sec" data-act="galMore">Ver más (${items.length - galShow})</button>` : ''}`
+      : `<div class="empty">${galStatus.connected ? (canUp ? 'Aún no hay nada. ¡Sube la primera foto!' : 'Aún no hay fotos ni vídeos.') : ''}</div>`}`;
+  const f = document.getElementById('galF'); if(f) f.onchange = () => { galFilter = f.value; galShow = 60; render(); };
+}
+function galOpen(id){
+  const list = galList(), i = list.findIndex(g => g.id === id), g = list[i]; if(!g) return;
+  const u = galUrl(g.item_id), s = g.session_id && D.sessions.find(x => x.id === g.session_id);
+  const canDel = isAdmin() || g.uploaded_by === authUser.id;
+  const media = !u ? '<div class="empty">Cargando…</div>'
+    : g.kind === 'video' ? (u.full ? `<video src="${esc(u.full)}" ${u.large?`poster="${esc(u.large)}"`:''} controls playsinline preload="metadata" class="gal-big"></video>` : '<div class="empty">No se pudo cargar el vídeo</div>')
+    : `<img src="${esc(u.large || u.full || u.thumb)}" alt="" class="gal-big">`;
+  sheet(`<div class="gal-nav">${i>0?`<button class="ic" data-act="galOpen" data-id="${list[i-1].id}" aria-label="Anterior">‹</button>`:'<span></span>'}<span class="muted">${i+1} de ${list.length}</span>${i<list.length-1?`<button class="ic" data-act="galOpen" data-id="${list[i+1].id}" aria-label="Siguiente">›</button>`:'<span></span>'}</div>
+    ${media}
+    <p class="muted" style="margin:10px 0 4px">${g.kind==='video'?'🎬':'📷'} Subido por <b>${esc(g.uploader_name||'?')}</b> · ${fmtDate((g.created_at||'').slice(0,10))}${s?`<br>Quedada del ${fmtDate(s.date)}${s.place?' · '+esc(s.place):''}`:''}</p>
+    ${u && u.full ? `<a class="btn sec" href="${esc(u.full)}" target="_blank" rel="noopener">⬇️ Abrir original / descargar</a>` : ''}
+    ${canDel ? `<button class="btn danger" data-act="galDel" data-id="${g.id}">Borrar</button>` : ''}
+    <button class="btn sec" data-act="closeSheet">Cerrar</button>`);
+  if(!u) galFetchUrls([g.item_id]).then(ok => { if(ok && document.querySelector('.sheet')) galOpen(id); });
+}
+async function galCompress(file){
+  if(!/^image\/(jpeg|png|heic|heif|webp)$/i.test(file.type) || file.size < 1.2*1024*1024) return file;
+  try{
+    const bmp = await createImageBitmap(file, {imageOrientation:'from-image'});
+    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.86));
+    if(!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', {type:'image/jpeg'});
+  }catch(e){ return file; }
+}
+function galUploadSheet(files){
+  const recent = D.sessions.filter(s => s.started !== false || s.closed).sort((a,b)=>(b.date+b.start_time).localeCompare(a.date+a.start_time)).slice(0, 12);
+  const lim = new Date(Date.now() - 2*86400000).toISOString().slice(0,10); const def = recent.find(s => s.date >= lim);
+  window.__galFiles = files;
+  sheet(`<h2>Subir ${files.length} archivo${files.length>1?'s':''}</h2>
+    <p class="muted" style="margin-top:-6px">${files.filter(f=>f.type.startsWith('image')).length} foto(s) · ${files.filter(f=>f.type.startsWith('video')).length} vídeo(s) · ${(files.reduce((t,f)=>t+f.size,0)/1048576).toFixed(0)} MB</p>
+    <label>¿De qué quedada?</label><select id="galS"><option value="">Ninguna en concreto</option>${recent.map(s => `<option value="${s.id}" ${def&&def.id===s.id?'selected':''}>${fmtDate(s.date)}${s.place?' · '+esc(s.place):''}</option>`).join('')}</select>
+    ${files.some(f=>f.type.startsWith('video')) ? '<p class="hint">Los vídeos tardan en subir. Mejor con wifi, y sin cerrar la app hasta que termine.</p>' : ''}
+    <div id="galProg"></div>
+    <button class="btn oro" data-act="galUpload">Subir</button>
+    <button class="btn sec" data-act="closeSheet">Cancelar</button>`);
+}
+async function galUploadAll(btn){
+  const files = window.__galFiles || []; if(!files.length || galBusy) return;
+  if(!navigator.onLine) return toast('📴 Necesitas cobertura para subir');
+  galBusy = true; const sid = val('galS') || null; btn.disabled = true; btn.textContent = 'Subiendo…';
+  const prog = document.getElementById('galProg'); let ok = 0, fail = [];
+  prog.innerHTML = files.map((f,i) => `<div class="gal-p"><span>${esc(f.name.slice(0,28))}</span><b id="gp${i}">0%</b><i><em id="gb${i}"></em></i></div>`).join('');
+  const set = (i, p, txt) => { const b = document.getElementById('gb'+i), t = document.getElementById('gp'+i); if(b) b.style.width = Math.round(p*100)+'%'; if(t) t.textContent = txt || Math.round(p*100)+'%'; };
+  for(let i = 0; i < files.length; i++){
+    try{
+      const f = await galCompress(files[i]);
+      const st = await gal('upload_start', {name: f.name, size: f.size, mime: f.type || 'application/octet-stream'});
+      const CH = 327680 * 12; let item = null;
+      for(let a = 0; a < f.size; a += CH){
+        const b = Math.min(a + CH, f.size); let tries = 0, r;
+        while(true){
+          try{ r = await fetch(st.uploadUrl, {method:'PUT', headers:{'Content-Range': `bytes ${a}-${b-1}/${f.size}`}, body: f.slice(a, b)}); if(r.ok || tries >= 3) break; }
+          catch(e){ if(tries >= 3) throw e; }
+          tries++; await new Promise(ok => setTimeout(ok, 1500 * tries));
+        }
+        if(!r.ok) throw new Error('OneDrive ' + r.status);
+        if(r.status === 200 || r.status === 201) item = await r.json();
+        set(i, b / f.size);
+      }
+      if(!item || !item.id) throw new Error('La subida no terminó');
+      const d = await gal('upload_done', {item_id: item.id, session_id: sid});
+      D.gallery.unshift(d.item); ok++; set(i, 1, '✅');
+    }catch(e){ fail.push(files[i].name + ': ' + e.message); set(i, 0, '⚠️'); }
+  }
+  galBusy = false; window.__galFiles = null;
+  if(fail.length){ btn.textContent = 'Cerrar'; btn.disabled = false; btn.dataset.act = 'closeSheet';
+    prog.insertAdjacentHTML('beforeend', `<p class="hint" style="color:var(--bad)">No se pudo subir:<br>${fail.map(esc).join('<br>')}</p>`); }
+  else sheet('');
+  if(ok) toast(`📸 ${ok} archivo${ok>1?'s':''} subido${ok>1?'s':''}`);
+  render();
+}
+
 /* ----- ENLACES DESDE NOTIFICACIONES ----- */
 function applyDeepLink(){
   const h = pendingLink; if(!h || !me || me.status!=='approved') return;
@@ -483,6 +610,11 @@ function applyDeepLink(){
   try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
   sheet(''); focusId = null;
   if(h.startsWith('#llegada=')){ const [sid, code] = h.slice(9).split('.'); if(sid && code) doCheckin(sid, code); return; }
+  if(h.startsWith('#onedrive=')){
+    const r = h.split('=')[1]; tab = isAdmin() ? 'ajustes' : 'galeria'; galStatus = null; render();
+    toast(r === 'ok' ? '✅ OneDrive conectado: ya se pueden subir fotos y vídeos' : (r === 'caducado' ? '⚠️ La conexión caducó: vuelve a pulsar «Conectar OneDrive»' : '⚠️ No se pudo conectar OneDrive'));
+    return;
+  }
   if(h.startsWith('#salida=')){ const [sid, code] = h.slice(8).split('.'); if(sid && code) doCheckout(sid, code); return; }
   if(h.startsWith('#cal')){
     const id = h.split('=')[1]; const s = id && D.sessions.find(x => x.id === id);
@@ -1086,11 +1218,21 @@ function renderAjustes(){
       : `<p class="hint">Cada uno cobra según los minutos que ha estado. Ejemplo: quedada de 3 h, quien está 1,5 h cobra media parte. Lo que queda tras los gastos se reparte entre los que vinieron.</p>`}
       <button class="btn" data-act="saveSettings">Guardar reglas</button>
     </div>
+    <div class="card"><h2>📸 Galería (OneDrive)</h2>
+      <p class="muted" id="galSt" style="margin:0 0 8px">Comprobando…</p>
+      <button class="btn sec" data-act="galConnect">Conectar OneDrive</button>
+      <button class="btn sec sm" data-act="galDisconnect" id="galDis" hidden>Desconectar</button>
+      <p class="hint">Las fotos y vídeos se guardan en tu OneDrive, en la carpeta «Coro San Pablo - Galería». Solo los ve quien entra en la app.</p></div>
     <div class="card"><h2>Copias de seguridad</h2>
       <p class="hint" style="margin-top:0">Todo se guarda en la nube al momento. Además, cada vez que se cierra una quedada se guarda una copia completa automática (se conservan las 60 últimas).${D.lastBackup?`<br>Última copia: <b>${new Date(D.lastBackup).toLocaleString('es-ES')}</b>`:''}</p>
       <button class="btn sec" data-act="export">⬇️ Hacer copia y descargarla</button>
     </div>
     <p class="muted" style="text-align:center">Coro San Pablo · ${VERSION}</p>`;
+  gal('status').then(d => { galStatus = d; const el = document.getElementById('galSt'); if(!el) return;
+    el.innerHTML = d.connected ? `✅ Conectado${d.account?` a <b>${esc(d.account)}</b>`:''}` : (d.configured ? '❌ Sin conectar' : '❌ Faltan los secretos MS_CLIENT_ID y MS_CLIENT_SECRET en Supabase');
+    const c = document.querySelector('[data-act=galConnect]'); if(c) c.textContent = d.connected ? 'Volver a conectar OneDrive' : 'Conectar OneDrive';
+    const x = document.getElementById('galDis'); if(x) x.hidden = !d.connected;
+  }).catch(e => { const el = document.getElementById('galSt'); if(el) el.textContent = '⚠️ ' + e.message + (/404|not found/i.test(e.message) ? ' (¿has desplegado la función «galeria»?)' : ''); });
 }
 
 /* ---------- hojas ---------- */
@@ -1376,6 +1518,24 @@ const A = {
     const x = (D.instr||[]).find(i => i.id === el.dataset.id); if(!x) return;
     if(!confirm(`¿Quitar ${x.instrument} de ${x.member_name}?`)) return;
     try{ await q(sb.from('session_instruments').delete().eq('id', x.id)); D.instr = D.instr.filter(i => i !== x); render(); toast('Instrumento quitado'); }catch(e){}
+  },
+  galOpen(el){ galOpen(el.dataset.id); },
+  galMore(){ galShow += 60; render(); },
+  galUpload(el){ galUploadAll(el); },
+  async galDel(el){
+    const g = (D.gallery||[]).find(x => x.id === el.dataset.id); if(!g || !confirm('¿Borrar este archivo de la galería? También se borra del OneDrive.')) return;
+    busy(el,true);
+    try{ await gal('delete', {id: g.id}); D.gallery = D.gallery.filter(x => x !== g); sheet(''); render(); toast('Borrado'); }
+    catch(e){ busy(el,false); toast('⚠️ ' + e.message); }
+  },
+  async galConnect(el){
+    busy(el,true);
+    try{ const d = await gal('connect'); location.href = d.url; }
+    catch(e){ busy(el,false); toast('⚠️ ' + e.message); }
+  },
+  async galDisconnect(el){
+    if(!confirm('¿Desconectar el OneDrive? Las fotos no se borran, pero no se podrán ver ni subir hasta volver a conectarlo.')) return;
+    try{ await gal('disconnect'); galStatus = null; render(); toast('OneDrive desconectado'); }catch(e){ toast('⚠️ ' + e.message); }
   },
   xmasToggle(){ const on = !xmasOn(); try{ localStorage.setItem('coro-xmas', on ? 'on' : (xmasSeason() ? 'off' : 'auto')); }catch(e){} if(!on) document.body.classList.remove('xmas'); render(); },
   calMove(el){ const [y,m] = calMonth.split('-').map(Number); const d = new Date(y, m-1+Number(el.dataset.v), 1); calMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
@@ -1741,6 +1901,9 @@ function notifyAdmin(full_name, username){
 
 /* ---------- inicio ---------- */
 function init(){
+  document.addEventListener('change', e => {
+    if(e.target.matches && e.target.matches('input[data-up=gal]')){ const fs = [...(e.target.files||[])]; e.target.value = ''; if(fs.length) galUploadSheet(fs); }
+  });
   document.addEventListener('click', e => {
     if(e.target.closest('#userBtn')){ tab='cuenta'; focusId=null; sheet(''); render(); document.getElementById('app').scrollTop=0; return; }
     if(e.target.closest('#supBtn')){ tab='sup'; focusId=null; sheet(''); render(); document.getElementById('app').scrollTop=0; return; }
