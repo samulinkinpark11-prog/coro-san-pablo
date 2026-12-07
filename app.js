@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.29';
+const VERSION = 'v4.30';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -1886,7 +1886,7 @@ function upcomingCard(){
     <div class="muted" style="margin-top:4px">${ended.map(s=>`${fmtDate(s.date)} ${esc(s.start_time)}`).join(' · ')}</div>
     <div class="hint">Cuando se cuente cada bolsa te llegará un aviso con lo tuyo.</div></div>` : '';
   if(!up.length) return pendCard;
-  return pendCard + heroCard(up[0]) + (up.length>1 ? `<div class="card"><h2>Más adelante</h2>${up.slice(1).map(s=>`<div class="list-item"><span><b>${fmtDate(s.date)} · ${esc(s.start_time)}</b><br><span class="det">${placeHtml(s)}</span></span></div>`).join('')}</div>` : '');
+  return pendCard + heroCard(up[0]);   // el resto de fechas están en el Calendario
 }
 
 /* ---------- aviso por correo (EmailJS) ---------- */
