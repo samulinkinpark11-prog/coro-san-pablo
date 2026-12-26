@@ -2,7 +2,7 @@
    CORO SAN PABLO · v2 (Supabase: usuarios, roles y nube)
    ===================================================== */
 const CFG = window.CORO_CONFIG || {};
-const VERSION = 'v4.30';
+const VERSION = 'v4.31';
 const DEF_SETTINGS = {
   tolerance: 5, mode: 'proporcional', start: '18:00', step: 50,
   tramos: [ {upto:10,pct:100}, {upto:30,pct:75}, {upto:60,pct:50}, {upto:9999,pct:25} ]
@@ -1540,7 +1540,18 @@ const A = {
   xmasToggle(){ const on = !xmasOn(); try{ localStorage.setItem('coro-xmas', on ? 'on' : (xmasSeason() ? 'off' : 'auto')); }catch(e){} if(!on) document.body.classList.remove('xmas'); render(); },
   calMove(el){ const [y,m] = calMonth.split('-').map(Number); const d = new Date(y, m-1+Number(el.dataset.v), 1); calMonth = d.getFullYear()+'-'+pad(d.getMonth()+1); render(); },
   calEdit(el){ sessionSheet(D.sessions.find(x=>x.id===el.dataset.id)); },
-  calPlan(el){ tab='hoy'; focusId=null; render(); const i=document.getElementById('nsDate'); if(i){ i.value = el.dataset.d; document.getElementById('nsPlace')?.focus(); } },
+  calPlan(el){
+    // Se programa en una ventana, sin salir del calendario (aunque haya una quedada en curso)
+    const last = D.sessions.filter(x => x.place || x.start_time).sort((a,b)=>(b.date+b.start_time).localeCompare(a.date+a.start_time))[0] || {};
+    const plannedLast = plannedSessions().slice(-1)[0] || last;
+    sheet(`<h2>Programar una quedada</h2>
+      <label>Fecha</label><input type="date" id="nsDate" value="${esc(el.dataset.d)}">
+      <label>Hora de quedada</label><input type="time" id="nsStart" value="${esc(plannedLast.start_time || S().start || '10:30')}">
+      <label>Sitio</label><input id="nsPlace" value="${esc(plannedLast.place || '')}" placeholder="Plaza, calle…" autocomplete="off">
+      <p class="hint">A todos les llega un aviso con día, hora y sitio, y otro recordatorio 1 hora antes. Los retrasos cuentan desde que pulséis «Pasar lista».</p>
+      <button class="btn oro" data-act="planSession" data-from="cal">Programar</button>
+      <button class="btn sec" data-act="closeSheet">Cancelar</button>`);
+  },
   async toggleAlarm(el){
     const id = el.dataset.id, on = D.alarms.has(id);
     if(!on && !pushOn) return toast(pushSupport()==='ios' ? 'Primero instala la app y activa los avisos en Cuenta' : 'Primero activa los avisos en Cuenta');
@@ -1615,6 +1626,7 @@ const A = {
     busy(el,true);
     try{
       const s = await q(sb.from('sessions').insert({date, start_time:time, place:place||null, started:false}).select().single());
+      if(el.dataset.from === 'cal'){ sheet(''); calSel = date; calMonth = date.slice(0,7); toast('📅 Quedada programada'); }
       await loadAll(); render(); await notify({type:'session_new', session_id:s.id});
     }catch(e){ busy(el,false); }
   },
